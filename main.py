@@ -965,6 +965,7 @@ def build_results_section_from_cda(root):
     if text_node is None:
         return "", ""
 
+    prune_empty_comment_columns(text_node)
     interpretation_entries = build_interpretation_entries(root)
     narrative_html = "".join(
         render_narrative_node_with_interpretation(child, interpretation_entries)
@@ -974,6 +975,59 @@ def build_results_section_from_cda(root):
         return "", ""
 
     return title or "Результаты проведенных исследований", narrative_html
+
+
+def prune_empty_comment_columns(text_node):
+    """
+    Удаляет колонку "Комментарий" из narrative-таблиц,
+    если в ней нет ни одного непустого значения.
+    """
+    if text_node is None:
+        return
+
+    for table in [n for n in text_node.iter() if local_name(n.tag).lower() == "table"]:
+        rows = [n for n in table.iter() if local_name(n.tag).lower() == "tr"]
+        if not rows:
+            continue
+
+        comment_index = None
+        for row in rows:
+            headers = [c for c in list(row) if local_name(c.tag).lower() in ("th", "td")]
+            for idx, cell in enumerate(headers):
+                cell_text = get_node_text(cell).lower()
+                if "комментар" in cell_text:
+                    comment_index = idx
+                    break
+            if comment_index is not None:
+                break
+
+        if comment_index is None:
+            continue
+
+        has_non_empty_comment = False
+        for row in rows:
+            cells = [c for c in list(row) if local_name(c.tag).lower() in ("th", "td")]
+            td_cells = [c for c in list(row) if local_name(c.tag).lower() == "td"]
+            # Проверяем только строки с данными, а не заголовки.
+            if not td_cells:
+                continue
+            if comment_index >= len(cells):
+                continue
+            value = get_node_text(cells[comment_index]).strip()
+            if value:
+                has_non_empty_comment = True
+                break
+
+        if has_non_empty_comment:
+            continue
+
+        for row in rows:
+            row_children = list(row)
+            cell_positions = [i for i, c in enumerate(row_children) if local_name(c.tag).lower() in ("th", "td")]
+            if comment_index >= len(cell_positions):
+                continue
+            remove_pos = cell_positions[comment_index]
+            row.remove(row_children[remove_pos])
 
 
 def collect_additional_sections(root):
@@ -1276,11 +1330,11 @@ def decode_base64_to_html():
             font-weight: 700;
         }}
         .report-section {{
-            margin: 18px 0 10px;
+            margin: 10px 0 6px;
         }}
         .report-section h2 {{
             font-size: 18px;
-            margin: 0 0 8px;
+            margin: 0 0 4px;
             text-align: center;
             font-weight: 700;
             line-height: 1.1;
@@ -1288,22 +1342,25 @@ def decode_base64_to_html():
         .report-table {{
             width: 100%;
             border-collapse: collapse;
-            font-size: 16px;
-            margin: 4px 0;
+            font-size: 15px;
+            margin: 2px 0;
         }}
         .report-table th,
         .report-table td {{
-            border: 1px solid #c7c7c7;
-            padding: 4px 7px;
+            border: 0.8px solid #bcbcbc;
+            padding: 2px 6px;
             vertical-align: top;
+            line-height: 1.12;
         }}
         .report-table th {{
             background: #e9e9e9;
             text-align: left;
             font-weight: 700;
+            line-height: 1.08;
         }}
         .report-table td {{
             white-space: nowrap;
+            line-height: 1.1;
         }}
         .report-table td:first-child {{
             white-space: normal;
